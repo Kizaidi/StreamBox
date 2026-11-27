@@ -18,8 +18,14 @@ java -jar target/streambox-1.0.jar
 > **Windows:** перед запуском в `cmd.exe` выполните `chcp 65001`, чтобы русский текст
 > выводился корректно (в `Main` вывод уже переключён на UTF-8).
 
-> Если IntelliJ собирает проект на очень новой JDK (24/25) и Lombok ругается на версию
-> компилятора — поднимите одно свойство в `pom.xml`: `<lombok.version>`. Точно так же,
+> **Если IntelliJ выдаёт `java: java.lang.ExceptionInInitializerError
+> com.sun.tools.javac.code.TypeTag :: UNKNOWN`** — это значит, что версия Lombok старее
+> вашей JDK (Lombok работает с внутренними классами компилятора javac). Лечится одной
+> строкой в `<properties>`: `<lombok.version>`. Соответствие: 1.18.36 → JDK 23,
+> 1.18.38 → JDK 24, 1.18.40 → JDK 25, 1.18.46 → JDK 26. В проекте уже стоит 1.18.46.
+> После правки: *Maven → Reload Project* (или `mvn -U clean test`).
+>
+> Точно так же,
 > если Maven не нашёл какую-то версию в репозитории, достаточно поправить одно свойство
 > (`<datafaker.version>`, `<junit.version>` и т.д.). В этом и смысл выноса версий
 > в `<properties>`: правка в одном месте, а не по всему файлу.

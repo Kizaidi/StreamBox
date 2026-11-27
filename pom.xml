@@ -24,7 +24,12 @@
         <main.class>app.Main</main.class>
 
         <!-- Версии библиотек -->
-        <lombok.version>1.18.34</lombok.version>
+        <!-- Lombok читает внутренние классы компилятора javac, поэтому версия
+             должна поддерживать вашу JDK: 1.18.36 -> JDK 23, 1.18.38 -> JDK 24,
+             1.18.40 -> JDK 25, 1.18.46 -> JDK 26.
+             Ошибка "ExceptionInInitializerError: com.sun.tools.javac.code.TypeTag :: UNKNOWN"
+             означает, что версия Lombok старее вашей JDK. -->
+        <lombok.version>1.18.46</lombok.version>
         <datafaker.version>2.4.2</datafaker.version>
         <slf4j.version>2.0.16</slf4j.version>
         <junit.version>5.11.4</junit.version>
