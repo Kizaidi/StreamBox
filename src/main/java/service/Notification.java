@@ -1,17 +1,18 @@
 package service;
 
-import model.Subscription;
+import model.Rental;
 
 /**
- * Сервис оповещения клиента (интерфейс из ЛР №3).
+ * Сервис оповещения клиента (функциональный интерфейс:
+ * в тестах вместо реализации можно подставить лямбда-выражение).
  */
 public interface Notification {
 
     /**
      * Отправляет клиенту сообщение.
      *
-     * @param subscription подписка клиента
-     * @param message      текст сообщения
+     * @param rental  заявка на прокат
+     * @param message текст сообщения
      */
-    void notifyClient(Subscription subscription, String message);
+    void notifyClient(Rental rental, String message);
 }

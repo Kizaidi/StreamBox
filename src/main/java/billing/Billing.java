@@ -5,35 +5,36 @@ import exceptions.SubscriptionNotFoundException;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import model.Subscription;
+import model.Rental;
 import service.Notification;
 
+import java.util.Comparator;
 import java.util.DoubleSummaryStatistics;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Comparator;
 import java.util.stream.Collectors;
 
 /**
- * Управляющий класс биллинга: база подписок и аналитика.
+ * Управляющий класс пункта проката: база заявок и аналитика
+ * (вариант № 6 «Прокат лодок и каяков»).
  * <p>
  * ЭТАП 4. Все методы аналитики переписаны на Stream API и лямбда-выражения,
- * классические циклы {@code for}/{@code while} в них не используются;
- * применяются ссылки на методы ({@code Subscription::calculateBillingPrice}).
+ * классические циклы {@code for} и {@code while} в них не используются;
+ * применяются ссылки на методы ({@code Rental::calculateBillingPrice}).
  * <p>
  * ЭТАП 2 (Lombok): {@code @RequiredArgsConstructor} генерирует конструктор
  * только для незаинициализированного final-поля {@code notification}
- * (поле {@code database} уже проинициализировано, поэтому в конструктор не попадает).
+ * (поле {@code database} уже проинициализировано и в конструктор не попадает).
  */
 @Slf4j
 @Getter
 @RequiredArgsConstructor
 public class Billing {
 
-    /** База подписок: ключ — e-mail клиента. */
-    private final Map<String, Subscription> database = new HashMap<>();
+    /** База заявок на прокат: ключ — e-mail клиента. */
+    private final Map<String, Rental> database = new HashMap<>();
 
     /** Сервис оповещения клиентов. */
     private final Notification notification;
@@ -46,52 +47,51 @@ public class Billing {
     // ------------------------------------------------------------------
 
     /**
-     * Регистрирует подписку в базе HashMap.
+     * Регистрирует заявку на прокат в базе HashMap.
      *
-     * @throws InvalidSubscriptionException если подписка не проходит валидацию
-     *                                     (например, отрицательная цена)
+     * @throws InvalidSubscriptionException если заявка не проходит валидацию
+     *                                      (например, отрицательная цена)
      */
-    public void addSubscription(Subscription subscription) throws InvalidSubscriptionException {
-        if (subscription == null) {
-            throw new InvalidSubscriptionException("Подписка не может быть null");
+    public void addRental(Rental rental) throws InvalidSubscriptionException {
+        if (rental == null) {
+            throw new InvalidSubscriptionException("Заявка на прокат не может быть null");
         }
-        subscription.validate();
-        database.put(subscription.getEmail(), subscription);
+        rental.validate();
+        database.put(rental.getEmail(), rental);
     }
 
     /**
-     * Регистрирует сразу пачку подписок (например, 50 сгенерированных Datafaker).
+     * Регистрирует сразу пачку заявок (например, 50 сгенерированных Datafaker).
      * <p>
      * Здесь оставлен обычный цикл, потому что метод не относится к аналитике:
      * {@code forEach} с лямбдой не может пробросить проверяемое (checked)
      * исключение {@link InvalidSubscriptionException}.
      */
-    public void addAll(List<Subscription> subscriptions) throws InvalidSubscriptionException {
-        for (Subscription subscription : subscriptions) {
-            addSubscription(subscription);
+    public void addAll(List<Rental> rentals) throws InvalidSubscriptionException {
+        for (Rental rental : rentals) {
+            addRental(rental);
         }
-        log.info("В базу добавлено записей: {}, всего в базе: {}", subscriptions.size(), database.size());
+        log.info("В базу добавлено заявок: {}, всего в базе: {}", rentals.size(), database.size());
     }
 
     /**
-     * Проводит оплату подписки по e-mail.
+     * Проводит оплату проката по e-mail.
      *
      * @return списанная сумма
-     * @throws SubscriptionNotFoundException если подписки с таким e-mail нет в базе
+     * @throws SubscriptionNotFoundException если заявки с таким e-mail нет в базе
      */
     public double pay(String email) throws SubscriptionNotFoundException {
-        Subscription subscription = Optional.ofNullable(database.get(email))
+        Rental rental = Optional.ofNullable(database.get(email))
                 .orElseThrow(() -> new SubscriptionNotFoundException(
-                        "Подписка с e-mail " + email + " не найдена"));
+                        "Заявка на прокат с e-mail " + email + " не найдена"));
 
-        double amount = subscription.calculateBillingPrice();
+        double amount = rental.calculateBillingPrice();
         totalPaid += amount;
-        notification.notifyClient(subscription, "Списано " + amount + " руб. за тариф "
-                + subscription.getPlanName());
+        notification.notifyClient(rental, "Списано " + amount + " руб. за прокат");
         return amount;
     }
 
-    /** Количество подписок в базе. */
+    /** Количество заявок в базе. */
     public int size() {
         return database.size();
     }
@@ -101,12 +101,12 @@ public class Billing {
     // ------------------------------------------------------------------
 
     /**
-     * Фильтрация и поиск: VIP-клиенты, чей итоговый чек дороже заданной суммы.
+     * Фильтрация и поиск: VIP-клиенты, чей чек дороже заданной суммы.
      */
-    public List<Subscription> findVipClients(double minTotal) {
+    public List<Rental> findVipClients(double minTotal) {
         return database.values().stream()
-                .filter(subscription -> subscription.calculateBillingPrice() > minTotal)
-                .sorted(Comparator.comparingDouble(Subscription::calculateBillingPrice).reversed())
+                .filter(rental -> rental.calculateBillingPrice() > minTotal)
+                .sorted(Comparator.comparingDouble(Rental::calculateBillingPrice).reversed())
                 .toList();
     }
 
@@ -115,43 +115,52 @@ public class Billing {
      */
     public double calculateTotalRevenue() {
         return database.values().stream()
-                .mapToDouble(Subscription::calculateBillingPrice)
+                .mapToDouble(Rental::calculateBillingPrice)
                 .sum();
     }
 
     /**
-     * Количество подписок конкретного тарифа (например, "PREMIUM").
+     * Количество заявок на конкретный тип судна (например, "KAYAK").
      */
-    public long countByPlan(String planName) {
+    public long countByBoatType(String boatType) {
         return database.values().stream()
-                .filter(subscription -> planName.equalsIgnoreCase(subscription.getPlanName()))
+                .filter(rental -> boatType.equalsIgnoreCase(rental.getBoatType()))
                 .count();
     }
 
     /**
-     * Группировка клиентов по тарифам.
+     * Группировка клиентов по типам судов.
      */
-    public Map<String, List<Subscription>> groupByPlan() {
+    public Map<String, List<Rental>> groupByBoatType() {
         return database.values().stream()
-                .collect(Collectors.groupingBy(Subscription::getPlanName));
+                .collect(Collectors.groupingBy(Rental::getBoatType));
     }
 
     /**
-     * Количество подписок в разрезе тарифов (groupingBy + counting).
+     * Количество заявок в разрезе типов судов (groupingBy + counting).
      */
-    public Map<String, Long> countGroupedByPlan() {
+    public Map<String, Long> countGroupedByBoatType() {
         return database.values().stream()
-                .collect(Collectors.groupingBy(Subscription::getPlanName, Collectors.counting()));
+                .collect(Collectors.groupingBy(Rental::getBoatType, Collectors.counting()));
     }
 
     /**
-     * Выручка в разрезе тарифов (groupingBy + summingDouble).
+     * Выручка в разрезе типов судов (groupingBy + summingDouble).
      */
-    public Map<String, Double> revenueByPlan() {
+    public Map<String, Double> revenueByBoatType() {
         return database.values().stream()
                 .collect(Collectors.groupingBy(
-                        Subscription::getPlanName,
-                        Collectors.summingDouble(Subscription::calculateBillingPrice)));
+                        Rental::getBoatType,
+                        Collectors.summingDouble(Rental::calculateBillingPrice)));
+    }
+
+    /**
+     * Суммарное число часов проката по всей базе.
+     */
+    public int totalRentedHours() {
+        return database.values().stream()
+                .mapToInt(Rental::getHours)
+                .sum();
     }
 
     /**
@@ -159,29 +168,30 @@ public class Billing {
      */
     public DoubleSummaryStatistics billingStatistics() {
         return database.values().stream()
-                .mapToDouble(Subscription::calculateBillingPrice)
+                .mapToDouble(Rental::calculateBillingPrice)
                 .summaryStatistics();
     }
 
     /**
-     * Самый дорогой клиент.
+     * Самый дорогой прокат.
      */
-    public Optional<Subscription> findMostExpensive() {
+    public Optional<Rental> findMostExpensive() {
         return database.values().stream()
-                .max(Comparator.comparingDouble(Subscription::calculateBillingPrice));
+                .max(Comparator.comparingDouble(Rental::calculateBillingPrice));
     }
 
     /**
-     * Топ-N клиентов по сумме чека в виде строк "Имя (e-mail) — сумма".
+     * Топ-N клиентов по сумме чека в виде строк «Имя (e-mail) — сумма».
      */
     public List<String> topClients(int limit) {
         return database.values().stream()
-                .sorted(Comparator.comparingDouble(Subscription::calculateBillingPrice).reversed())
+                .sorted(Comparator.comparingDouble(Rental::calculateBillingPrice).reversed())
                 .limit(limit)
-                .map(subscription -> "%s (%s) — %.2f руб.".formatted(
-                        subscription.getOwnerName(),
-                        subscription.getEmail(),
-                        subscription.calculateBillingPrice()))
+                .map(rental -> "%s (%s, %s) — %.2f руб.".formatted(
+                        rental.getClientName(),
+                        rental.getEmail(),
+                        rental.getBoatType(),
+                        rental.calculateBillingPrice()))
                 .toList();
     }
 
@@ -193,7 +203,7 @@ public class Billing {
             return 0.0;
         }
         long withPromo = database.values().stream()
-                .filter(subscription -> subscription.getAppliedPromo() != null)
+                .filter(rental -> rental.getAppliedPromo() != null)
                 .count();
         return withPromo * 100.0 / database.size();
     }

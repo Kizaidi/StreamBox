@@ -3,12 +3,12 @@ package app;
 import billing.Billing;
 import exceptions.InvalidSubscriptionException;
 import exceptions.SubscriptionNotFoundException;
-import model.Option;
+import model.Equipment;
+import model.IndividualRental;
 import model.PromoCode;
-import model.Subscription;
-import model.UserSubscription;
+import model.Rental;
 import service.EmailNotification;
-import service.SubscriptionGenerator;
+import service.RentalGenerator;
 
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
@@ -18,15 +18,15 @@ import java.util.DoubleSummaryStatistics;
 import java.util.List;
 
 /**
- * Точка входа приложения StreamBox.
+ * Точка входа приложения «Прокат лодок и каяков» (вариант № 6).
  * <p>
  * Демонстрирует: генерацию 50 клиентов через Datafaker (ЭТАП 3),
- * аналитику на Stream API (ЭТАП 4), объекты, собранные билдером Lombok (ЭТАП 2),
+ * аналитику на Stream API (ЭТАП 4), объект, собранный билдером Lombok (ЭТАП 2),
  * и обработку исключений.
  */
 public class Main {
 
-    /** Сколько клиентов генерировать (по заданию — не менее 50). */
+    /** Сколько заявок генерировать (по заданию — не менее 50). */
     private static final int CLIENTS_TO_GENERATE = 50;
 
     public static void main(String[] args) {
@@ -36,58 +36,60 @@ public class Main {
         Billing billing = new Billing(new EmailNotification());
 
         try {
-            // ЭТАП 3: наполняем базу HashMap 50 сгенерированными подписками
-            SubscriptionGenerator generator = new SubscriptionGenerator();
-            List<Subscription> generated = generator.generate(CLIENTS_TO_GENERATE);
+            // ЭТАП 3: наполняем базу HashMap 50 сгенерированными заявками
+            RentalGenerator generator = new RentalGenerator();
+            List<Rental> generated = generator.generate(CLIENTS_TO_GENERATE);
             billing.addAll(generated);
 
             // ЭТАП 2: объект, собранный билдером Lombok по шагам
-            UserSubscription vip = UserSubscription.builder()
-                    .ownerName("Иван Петров")
+            IndividualRental vip = IndividualRental.builder()
+                    .clientName("Иван Петров")
                     .email("ivan.petrov@streambox.ru")
-                    .planName("PREMIUM")
-                    .baseMonthlyPrice(899.0)
+                    .boatType("MOTORBOAT")
+                    .hourlyRate(1500.0)
+                    .hours(4)
                     .appliedPromo(PromoCode.of("STUDENT", 15))
                     .build();
-            vip.addOption(new Option("4K", 199.0));
-            vip.addOption(new Option("Спорт", 299.0));
-            billing.addSubscription(vip);
+            vip.addEquipment(new Equipment("Спасательный жилет", 100.0));
+            vip.addEquipment(new Equipment("GPS-трекер", 250.0));
+            billing.addRental(vip);
 
-            printHeader("БАЗА КЛИЕНТОВ");
-            System.out.printf("Всего подписок в HashMap: %d%n", billing.size());
+            printHeader("БАЗА КЛИЕНТОВ ПУНКТА ПРОКАТА");
+            System.out.printf("Всего заявок в HashMap: %d%n", billing.size());
+            System.out.printf("Суммарно часов проката: %d%n", billing.totalRentedHours());
             System.out.println("Пример записи (Lombok @ToString):");
             System.out.println("  " + vip);
 
             printHeader("ЭТАП 4. АНАЛИТИКА ЧЕРЕЗ STREAM API");
 
             double revenue = billing.calculateTotalRevenue();
-            System.out.printf("Общая выручка за месяц: %.2f руб.%n", revenue);
+            System.out.printf("Общая выручка проката: %.2f руб.%n", revenue);
 
-            long premiumCount = billing.countByPlan("PREMIUM");
-            System.out.printf("Подписок тарифа PREMIUM: %d%n", premiumCount);
+            long kayaks = billing.countByBoatType("KAYAK");
+            System.out.printf("Заявок на каяки: %d%n", kayaks);
 
             System.out.printf("Клиентов с промокодом: %.1f%%%n", billing.promoUsagePercent());
 
-            System.out.println("\nКоличество подписок по тарифам (groupingBy + counting):");
-            billing.countGroupedByPlan()
-                    .forEach((plan, count) -> System.out.printf("  %-10s %d%n", plan, count));
+            System.out.println("\nКоличество заявок по типам судов (groupingBy + counting):");
+            billing.countGroupedByBoatType()
+                    .forEach((type, count) -> System.out.printf("  %-12s %d%n", type, count));
 
-            System.out.println("\nВыручка по тарифам (groupingBy + summingDouble):");
-            billing.revenueByPlan()
-                    .forEach((plan, sum) -> System.out.printf("  %-10s %10.2f руб.%n", plan, sum));
+            System.out.println("\nВыручка по типам судов (groupingBy + summingDouble):");
+            billing.revenueByBoatType()
+                    .forEach((type, sum) -> System.out.printf("  %-12s %10.2f руб.%n", type, sum));
 
             DoubleSummaryStatistics stats = billing.billingStatistics();
             System.out.printf("%nЧек: мин %.2f / средний %.2f / макс %.2f руб.%n",
                     stats.getMin(), stats.getAverage(), stats.getMax());
 
-            double vipThreshold = 1200.0;
-            List<Subscription> vipClients = billing.findVipClients(vipThreshold);
+            double vipThreshold = 3000.0;
+            List<Rental> vipClients = billing.findVipClients(vipThreshold);
             System.out.printf("%nVIP-клиенты (чек дороже %.0f руб.): %d%n", vipThreshold, vipClients.size());
             billing.topClients(5).forEach(client -> System.out.println("  " + client));
 
-            billing.findMostExpensive().ifPresent(subscription ->
-                    System.out.printf("%nСамый дорогой клиент: %s — %.2f руб.%n",
-                            subscription.getOwnerName(), subscription.calculateBillingPrice()));
+            billing.findMostExpensive().ifPresent(rental ->
+                    System.out.printf("%nСамый дорогой прокат: %s — %.2f руб.%n",
+                            rental.getClientName(), rental.calculateBillingPrice()));
 
             printHeader("ОПЛАТА И ОБРАБОТКА ИСКЛЮЧЕНИЙ");
             double paid = billing.pay(vip.getEmail());
@@ -102,11 +104,12 @@ public class Main {
 
             // Демонстрация InvalidSubscriptionException
             try {
-                billing.addSubscription(UserSubscription.builder()
-                        .ownerName("Тест Отрицательный")
+                billing.addRental(IndividualRental.builder()
+                        .clientName("Тест Отрицательный")
                         .email("negative@streambox.ru")
-                        .planName("BASIC")
-                        .baseMonthlyPrice(-100.0)
+                        .boatType("KAYAK")
+                        .hourlyRate(-100.0)
+                        .hours(2)
                         .build());
             } catch (InvalidSubscriptionException e) {
                 System.out.println("Перехвачено InvalidSubscriptionException: " + e.getMessage());
@@ -116,7 +119,7 @@ public class Main {
             System.out.printf("Итого оплачено за сеанс: %.2f руб.%n", billing.getTotalPaid());
 
         } catch (InvalidSubscriptionException | SubscriptionNotFoundException e) {
-            System.err.println("Критическая ошибка работы биллинга: " + e.getMessage());
+            System.err.println("Критическая ошибка работы пункта проката: " + e.getMessage());
         }
     }
 
