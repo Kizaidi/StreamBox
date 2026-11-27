@@ -1,0 +1,17 @@
+# Maven
+target/
+*.jar.original
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# ОС
+.DS_Store
+Thumbs.db
+
+# Логи
+*.log
